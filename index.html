@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Split Bench</title>
+<style>
+/* Layout: one working list like LiveSplit's own window, tools above it, nothing beside it. */
+:root {
+  --bg: #eef0f6; --panel: #fbfbfe; --line: #d3d7e4; --fg: #1d2233; --dim: #5d657d;
+  --accent: #2759c4; --accent-fg: #fff; --gold: #8a6100; --gold-bg: #f7e9bd; --bad: #b3261e; --group: #e3e8f6; --behind: #e34948; --ahead: #2a78d6;
+  --text: "Segoe UI", system-ui, sans-serif; --num: Bahnschrift, "DIN Alternate", "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #161a26; --panel: #1e2333; --line: #353c52; --fg: #e8ebf5; --dim: #9aa3bd;
+  --accent: #86aaff; --accent-fg: #10172b; --gold: #f2c94c; --gold-bg: #423714; --bad: #ff8b80; --group: #283049; --behind: #e66767; --ahead: #3987e5;
+  color-scheme: dark;
+} }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 var(--text); }
+main { max-width: 1120px; margin: 0 auto; padding: 20px 16px 80px; display: grid; gap: 14px; }
+h1 { font: 600 24px/1.1 var(--num); margin: 0; }
+h2 { font: 600 19px/1.2 var(--num); margin: 0; }
+p { margin: 0; max-width: 65ch; }
+.dim { color: var(--dim); }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.push { margin-left: auto; }
+button, .btn { font: inherit; padding: 6px 12px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); color: var(--fg); cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; }
+button.main { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input[type=text], select, textarea { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; min-width: 0; }
+#drop { border: 2px dashed var(--line); border-radius: 8px; padding: 56px 20px; display: grid; gap: 14px; justify-items: center; text-align: center; background: var(--panel); }
+body.dragfile #drop, body.dragfile #editor { outline: 3px solid var(--accent); outline-offset: 4px; }
+#tabs { border-bottom: 1px solid var(--line); gap: 4px; }
+.tab { display: flex; border: 1px solid var(--line); border-bottom: 0; border-radius: 5px 5px 0 0; background: transparent; max-width: 280px; }
+.tab button { border: 0; background: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab[data-on] { background: var(--panel); font-weight: 600; box-shadow: inset 0 2px var(--accent); }
+#editor { display: grid; gap: 12px; min-width: 0; }
+label.field { display: grid; gap: 3px; font-size: 13px; color: var(--dim); flex: 1 1 200px; }
+label.check { display: inline-flex; gap: 6px; align-items: center; }
+#tools { position: sticky; top: 0; z-index: 3; background: var(--bg); padding-block: 8px; }
+#problems { border-left: 0; background: var(--panel); border: 1px solid var(--bad); border-radius: 5px; padding: 8px 12px; }
+#problems summary { color: var(--bad); font-weight: 600; cursor: pointer; }
+#problems button { border: 0; background: none; padding: 2px 0; text-align: left; text-decoration: underline; }
+.scroll { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.row { display: grid; grid-template-columns: 30px 28px 40px minmax(150px, 1fr) 120px 120px 120px 34px; align-items: center; min-height: 34px; min-width: 660px; border-bottom: 1px solid var(--line); position: relative; }
+.row > * { min-width: 0; }
+.row.th { font-size: 12.5px; color: var(--dim); }
+.row.th .n, .row .n { text-align: right; padding-right: 8px; }
+.row input[type=text] { width: 100%; border-color: transparent; background: transparent; padding: 4px 8px; border-radius: 3px; }
+.row input[type=text]:hover { border-color: var(--line); }
+.row input[type=text]:focus { background: var(--bg); border-color: var(--accent); }
+.row input.n, .row .n { font-family: var(--num); font-variant-numeric: tabular-nums; }
+.row input.bad { border-color: var(--bad); }
+.row .gold { color: var(--gold); }
+.row.isgold input.seg { background: var(--gold-bg); color: var(--gold); }
+.row input[type=checkbox] { justify-self: center; }
+.row .num { color: var(--dim); text-align: right; font-size: 13px; padding-right: 6px; }
+.grip { cursor: grab; touch-action: none; color: var(--dim); text-align: center; user-select: none; }
+.row .x { border: 0; background: none; padding: 2px 8px; color: var(--dim); }
+.row.sub .name { padding-left: 22px; }
+.row.head { background: var(--group); }
+.row.head input[type=text] { font-weight: 600; }
+.row.head .name { display: flex; }
+.row.sel { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.row.drop-before { box-shadow: inset 0 3px var(--accent); }
+.row.drop-after { box-shadow: inset 0 -3px var(--accent); }
+.row.drop-on { box-shadow: inset 0 0 0 2px var(--accent); }
+body.dragging-split, body.dragging-split * { cursor: grabbing !important; user-select: none; }
+.row.dragging { opacity: .4; }
+#tail { padding: 10px 14px; color: var(--dim); font-size: 13px; }
+#tail.drop-before { box-shadow: inset 0 3px var(--accent); }
+dialog { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); width: min(720px, calc(100vw - 32px)); padding: 20px; }
+dialog::backdrop { background: rgb(10 14 28 / .5); }
+dialog form { display: grid; gap: 14px; }
+dialog fieldset { border: 1px solid var(--line); border-radius: 5px; display: grid; gap: 8px; margin: 0; padding: 10px 12px; }
+#goldlist { max-height: 320px; overflow: auto; border: 1px solid var(--line); border-radius: 5px; }
+#goldlist table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#goldlist td, #goldlist th { padding: 4px 8px; text-align: left; border-bottom: 1px solid var(--line); }
+.warn { color: var(--bad); }
+#toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 10px 16px; border-radius: 6px; max-width: calc(100vw - 32px); z-index: 9; }
+dialog.wide { width: min(980px, calc(100vw - 32px)); }
+fieldset .check { min-width: 0; }
+.src { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; }
+.src select { max-width: 100%; }
+#mList { display: grid; gap: 8px; }
+.mrow { display: grid; grid-template-columns: auto auto minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) 90px; gap: 8px; align-items: end; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.mrow input[type=checkbox] { margin-bottom: 11px; }
+.mrow .order { display: flex; gap: 2px; }
+.mrow .order button { padding: 6px 8px; }
+.mrow .file { overflow-wrap: anywhere; }
+.mrow input[type=text] { width: 100%; }
+#compare, #report { display: grid; gap: 18px; min-width: 0; }
+#report h3 { font: 600 16px/1.2 var(--num); margin: 0; }
+.verdict { font: 600 22px/1.3 var(--num); max-width: 45ch; }
+.lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 24px; }
+.rank { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.rank .item { display: grid; grid-template-columns: minmax(0, 1fr) 110px 74px; gap: 8px; align-items: center; background: none; border: 0; padding: 3px 4px; text-align: left; }
+.rank .item:hover { background: var(--group); }
+.rank .val, table.cmp td.n { font-family: var(--num); font-variant-numeric: tabular-nums; text-align: right; }
+.rank .sub { font-size: 13px; color: var(--dim); display: block; }
+.track { height: 10px; position: relative; display: block; }
+.track i { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 0 4px 4px 0; background: var(--behind); }
+.track i.ahead { background: var(--ahead); }
+.track.mid::before { content: ""; position: absolute; left: 50%; top: -4px; bottom: -4px; width: 1px; background: var(--line); }
+.track.mid i { left: 50%; }
+.track.mid i.ahead { left: auto; right: 50%; border-radius: 4px 0 0 4px; }
+table.cmp { width: 100%; min-width: 760px; border-collapse: collapse; }
+table.cmp th { font-size: 12.5px; font-weight: 400; color: var(--dim); text-align: right; padding: 7px 8px; }
+table.cmp th:first-child { text-align: left; }
+table.cmp td { padding: 5px 8px; border-top: 1px solid var(--line); }
+table.cmp td.bar-cell { width: 150px; }
+table.cmp tr.flash td { background: var(--group); }
+#links summary { cursor: pointer; font-weight: 600; }
+#linkRows { display: grid; gap: 4px; margin-top: 10px; }
+.sub.dim { display: block; font-size: 13px; }
+.lrow { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 1fr) 150px; gap: 10px; align-items: center; padding: 3px 0; }
+.lrow > * { min-width: 0; overflow-wrap: anywhere; }
+.lrow input, .lrow select { width: 100%; }
+.lrow .tag, .lhead { font-size: 13px; color: var(--dim); }
+.lrow.guess .tag { color: var(--gold); font-weight: 600; }
+#links .bar { margin-top: 10px; }
+#linkRows h3 { font: 600 16px/1.2 var(--num); margin: 14px 0 0; }
+@media (max-width: 640px) {
+  .mrow { grid-template-columns: auto auto minmax(0, 1fr); align-items: center; }
+  .mrow input[type=checkbox] { margin: 0; }
+  .mrow label.field { grid-column: 1 / -1; }
+  .rank .item { grid-template-columns: minmax(0, 1fr) 60px 70px; }
+  .lrow { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .lhead { display: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header class="bar">
+    <h1>Split Bench</h1>
+    <span class="dim">Files stay on your computer.</span>
+    <span class="push"></span>
+    <button id="openBtn">Open files</button>
+    <button id="mergeBtn">Combine files</button>
+    <button id="cmpBtn" disabled>Compare runs</button>
+    <button id="exportBtn" class="main" disabled>Export .lss</button>
+    <input id="picker" type="file" accept=".lss,.xml" multiple hidden>
+  </header>
+
+  <section id="drop">
+    <h2>Drop your .lss files here</h2>
+    <p class="dim">See every segment, drag splits into subsplit groups, sync golds, combine categories into one run, and see where you lose time.</p>
+    <div class="bar"><button id="openBtn2" class="main">Choose files</button><button id="sampleBtn">Load an example run</button></div>
+  </section>
+
+  <section id="editor" hidden>
+    <nav id="tabs" class="bar" aria-label="Loaded files"></nav>
+    <div class="bar">
+      <label class="field">Game<input type="text" id="game"></label>
+      <label class="field">Category<input type="text" id="category"></label>
+      <span id="stats" class="dim"></span>
+    </div>
+    <div id="tools" class="bar">
+      <button id="undoBtn">Undo</button><button id="redoBtn">Redo</button>
+      <button id="groupBtn">Group selected</button>
+      <button id="deleteBtn">Delete selected</button>
+      <button id="addBtn">Add split</button>
+      <button id="goldBtn">Sync golds</button>
+      <button id="addCmpBtn">Add comparison</button>
+      <select id="view" aria-label="Comparison shown"></select>
+      <select id="method" aria-label="Timing method"><option value="RealTime">Real time</option><option value="GameTime">Game time</option></select>
+      <label class="check push" title="When on, changing a segment moves every later split by the same amount. When off, the next segment absorbs the change."><input type="checkbox" id="shift" checked> Shift later splits</label>
+    </div>
+    <details id="problems" hidden><summary></summary><div></div></details>
+    <div class="scroll"><div id="list"></div><div id="tail">Drag here to move to the end, outside any group.</div></div>
+    <p class="dim">Drag a row by its handle. Drop it between rows to reorder, or on the middle of a row to group them. Alt+Up and Alt+Down move the selected splits. Shift-click a checkbox to select a range.</p>
+  </section>
+  <section id="compare" hidden>
+    <div class="bar"><h2>Compare runs</h2><span class="push"></span><button id="cmpBack">Back to splits</button></div>
+    <div class="bar">
+      <label class="field">Your splits<select id="cmpMine"></select></label>
+      <button id="cmpSwap" title="Swap the two files">Swap</button>
+      <label class="field">Compare to<select id="cmpTheirs"></select></label>
+      <button class="addFiles">Add files</button>
+    </div>
+    <div id="report"></div>
+    <details id="links"><summary>Fix the matching</summary>
+      <p class="dim">Pick a different match, or rename their split to the same name as yours. Each fix also re-lines up the guesses around it. Renames change the copy of their file open here; export it to keep them.</p>
+      <div class="bar"><button id="useMine">Rename their matched splits to my names</button><button id="renameUndo" hidden>Undo last rename</button><button id="handClear" hidden>Clear my matches</button></div>
+      <div id="linkRows"></div>
+    </details>
+  </section>
+</main>
+
+<dialog id="goldDlg"><form method="dialog">
+  <h2>Sync golds</h2>
+  <p class="dim">Tick where to take golds from, then check the list before applying. Other files are matched by split name.</p>
+  <fieldset id="goldSources"></fieldset>
+  <label class="check"><input type="checkbox" id="goldReplace"> Replace my golds even when the new one is slower</label>
+  <div id="goldlist"></div>
+  <div class="bar"><button type="button" class="addFiles">Add files</button><span class="push"></span><button value="cancel">Cancel</button><button id="goldApply" class="main" value="ok">Apply</button></div>
+</form></dialog>
+
+<dialog id="cmpDlg"><form method="dialog">
+  <h2>Add a comparison from other files</h2>
+  <p class="dim">Runs the PBs from the files you tick back to back, and saves them in this file as a comparison you can pick in LiveSplit. Your real PB stays as it is.</p>
+  <label class="field">Comparison name<input type="text" id="cName" value="Individual PBs"></label>
+  <fieldset id="cSources"></fieldset>
+  <div class="bar"><button type="button" class="addFiles">Add files</button><span class="push"></span><button value="cancel">Cancel</button><button id="cGo" class="main" type="button">Add comparison</button></div>
+</form></dialog>
+
+<dialog id="mergeDlg" class="wide"><form method="dialog">
+  <h2>Combine files into one run</h2>
+  <p class="dim">Each file becomes one subsplit group, in this order.</p>
+  <div id="mList"></div>
+  <div class="bar"><button type="button" class="addFiles">Add files</button><button type="button" id="mPreset">Use 242 Stars names</button></div>
+  <div class="bar">
+    <label class="field">Game<input type="text" id="mGame"></label>
+    <label class="field">Category<input type="text" id="mC"></label>
+  </div>
+  <fieldset><legend>Bring in</legend>
+    <label class="check"><input type="radio" name="bring" value="all" checked> Split times, golds and segment history</label>
+    <label class="check"><input type="radio" name="bring" value="golds"> Golds only</label>
+  </fieldset>
+  <fieldset id="mTimes"><legend>Save the split times as</legend>
+    <label class="check"><input type="radio" name="dest" value="pb" checked> Personal Best</label>
+    <label class="check"><input type="radio" name="dest" value="cmp"> A separate comparison, with the PB left empty for a real run</label>
+    <label class="field" id="mCmpField" hidden>Comparison name<input type="text" id="mCmp" value="Individual PBs"></label>
+  </fieldset>
+  <fieldset id="mAtt"><legend>Attempt history</legend>
+    <label class="check"><input type="radio" name="att" value="keep" checked> Keep the first file’s attempts; renumber the other files’ history so they don’t mix</label>
+    <label class="check"><input type="radio" name="att" value="reset"> Start at 0 attempts; keep segment history and golds</label>
+    <label class="check"><input type="radio" name="att" value="same"> Keep the first file’s attempts and leave all history numbers unchanged</label>
+    <p id="mWarn" class="warn" hidden></p>
+  </fieldset>
+  <label class="field">Splits to add at the end, one per line, no times<textarea id="mX" rows="2"></textarea></label>
+  <div class="bar"><span class="push"></span><button value="cancel" formnovalidate>Cancel</button><button id="mGo" class="main" type="button">Combine</button></div>
+</form></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="lss.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
